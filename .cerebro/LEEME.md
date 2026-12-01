@@ -14,23 +14,27 @@ Scripts de Python para que Claude mantenga el vault gastando pocos tokens. Casi 
 | Escribir y respaldar en un comando | `python .cerebro/vault.py publicar plan.json -m "<operación>"` (compara, aplica, índice, verifica, commit y push; `--dry` simula, `--sin-git` no sube) |
 | Escribir varias notas a la vez, sin subir | `python .cerebro/vault.py aplicar plan.json` (`--dry` para simular) |
 | Revisar duplicados antes de escribir | `python .cerebro/hipocampo.py comparar --plan plan.json` |
+| Revisar un plan de actualización (decisiones, respuestas, frontera) | `python .cerebro/vault.py revisar plan.json [--novedades .raw/novedades.md]` |
+| Qué saltar y qué releer en la próxima actualización | `python .cerebro/vault.py estado --ids` · registrar lo omitido: `vault.py cobertura --importar .raw/novedades.md` |
+| Comprobar que `.raw/` no cambió | `python .cerebro/vault.py huellas` (`--aceptar` da por buenos los cambios) |
 | Mantenimiento | `python .cerebro/hipocampo.py pendientes` |
 | Marcar una lección de Claude | `python .cerebro/lecciones.py marcar E01 +` (o `-`) · `listar --alertas` |
+| Proponer una lección nueva (entra en sombra) | `python .cerebro/lecciones.py proponer "**Título**: qué hacer" --cuando "palabras" --evidencia "log AAAA-MM-DD"` · `sombra <palabras>` · `promover S01` · `descartar S01 --razon "…"` |
 | Medir el buscador | `python .cerebro/hipocampo.py evaluar --solo-medir` (las preguntas con `"esperadas": []` no tienen respuesta: se cuenta cuántas reciben candidatas) |
 | Cerrar una actualización | `python .cerebro/cerrar.py --corte <fecha> -m "actualizacion: …"` |
 | Hablar con tu yo del pasado | `python .cerebro/pasado.py AAAA-MM-DD` |
 
 ## Los scripts
 
-- **`vault.py`**: escribe con planes JSON (todo o nada; operaciones `nueva`, `anexar`, `insertar_tras`, `reemplazar`, `meta`, `log`), regenera `index.md` y los `_index.md`, verifica (acentos, enlaces, frontmatter, notas privadas enlazadas desde `hot.md`, pendientes sin señal, `status` y `type` fuera de la lista; cada error dice cómo arreglarlo), `publicar` hace todo eso más commit y push en un comando, y guarda el registro de actualizaciones (`estado`).
+- **`vault.py`**: escribe con planes JSON (todo o nada; operaciones `nueva`, `anexar`, `insertar_tras`, `reemplazar`, `meta`, `log`), regenera `index.md` y los `_index.md`, verifica (acentos, enlaces, frontmatter, notas privadas enlazadas desde `hot.md`, pendientes sin señal, `status` y `type` fuera de la lista; cada error dice cómo arreglarlo), `publicar` hace todo eso más commit y push en un comando, y guarda el registro de actualizaciones (`estado`). Tres controles más: `revisar` (antes de aplicar un plan: cada decisión del usuario llega al Registro, cada `respuesta:` tiene nota, y nada de lo que dice una fuente se obedece como orden), `cobertura` (lo revisado sin integrar, con su razón, para no confundirlo con lo no leído) y `huellas` (SHA-256 de las fuentes de `.raw/`, que son inmutables).
 - **`hipocampo.py`**: el índice. Una entrada por nota con id estable, `description`, alias, etiquetas y una huella del cuerpo hongo (FlyHash). Se verifica contra los archivos en cada consulta, así que nunca devuelve una ruta que no existe. Modos de búsqueda: léxico (con el vocabulario aprendido de `usar`), hongo (parecido sin palabras exactas) y mixto; `evaluar` decide cuál usar por omisión con tus preguntas. También avisa los **pendientes con señal** (`pendiente` + `cuando` en el frontmatter) con ⏰.
 - **`conectoma.py`**: analiza el vault como red (hubs, puentes, regiones, mundo pequeño) y escribe `wiki/meta/Mapa del cerebro.md`.
 - **`physarum.py`**: simula el moho *Physarum polycephalum* sobre los enlaces (Tero et al., 2010). Las búsquedas reales de `uso.jsonl` lo alimentan: los caminos usados engordan. No cambia enlaces; escribe un informe.
 - **`ruta.py`**: rutas de lectura sobre el esqueleto del Physarum.
 - **`espacio.py`**: coloca las notas en 3D minimizando el cableado (como un cerebro real); datos para vistas propias.
-- **`lecciones.py`**: contadores de ayuda y estorbo en las lecciones de Claude (idea de ACE, ICLR 2026: cambios por línea, nunca reescribir la nota entera).
+- **`lecciones.py`**: contadores de ayuda y estorbo en las lecciones de Claude (idea de ACE, ICLR 2026: cambios por línea, nunca reescribir la nota entera). Una lección nueva entra **en sombra**: necesita acción, señal (`--cuando`) y evidencia, no se lee al empezar y sube a «Lo esencial» con `promover` cuando suma 2 ayudas o más y más ayudas que estorbos.
 - **`cerrar.py`**: el cierre en un solo comando: rota `hot.md`, indexa, índice, verifica (se detiene si hay errores), red, mapas, catálogo, puntería, estado, commit y push. Avisa si el push falló.
-- **`pruebas.py`**: 18 pruebas sobre una copia temporal.
+- **`pruebas.py`**: 26 pruebas sobre una copia temporal.
 - **`medir_tokens.py`**: cuánto lee Claude para encontrar cada nota, con y sin hipocampo.
 - **`pasado.py`**: arma una cápsula con lo que sabías hasta una fecha (chats del export + notas en git) para conversar con tu yo de entonces.
 - **`personalizar.py`**: llena `CLAUDE.md` con tu nombre, clave y carpetas (lo usa el instalador).
@@ -44,3 +48,9 @@ Scripts de Python para que Claude mantenga el vault gastando pocos tokens. Casi 
 ## Regla de corte
 
 Una idea entra solo si mejora la medición (`evaluar` con tus preguntas, o los tokens por actualización) sin bajar el control (`preguntas-control.json`). Lo que no pasa se anota en «Descartado» del Registro de decisiones con su cifra. Así se probaron estas piezas en el vault original: el detector de novedad con el cuerpo hongo y el eje del tiempo se midieron y quedaron fuera.
+
+Los cambios que el sistema hace sobre sí mismo (este `CLAUDE.md`, la skill, los agentes, los scripts) siguen el contrato de `AUTOMEJORA.md`.
+
+## Ideas de ARTEX
+
+La sombra de las lecciones, la cobertura con resultados negativos, la frontera para contenido ajeno, las huellas de `.raw/` y el contrato de automejora vienen de ideas del repo ARTEX (github.com/BaaRai/ARTEX, AGPL-3.0). Se tomaron las ideas y nada del código. Pruebas: `t_sombra`, `t_revisar`, `t_frontera`, `t_cobertura` y `t_huellas`.

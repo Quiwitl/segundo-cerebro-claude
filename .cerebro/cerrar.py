@@ -11,9 +11,11 @@ Pasos (se detiene en el primero que falle; nada se sube a git si `verificar` da 
    5b. espacio.py               datos de la vista 3D (no detiene el cierre si falla)
     6. hipocampo.py indexar     mapas de wiki/hipocampo/ con las regiones nuevas
     7. hipocampo.py catalogo    .cerebro/salida/catalogo-project.md (para el Project)
+   7a. vault.py huellas         SHA-256 de las fuentes de .raw/; avisa si una cambió o desapareció (no detiene)
    7b. hipocampo.py evaluar --solo-medir   puntería del buscador, sin cambiar el modo
    7c. --costo                 una línea en .cerebro/costos.jsonl (llamadas, tokens, USD de la sesión)
-    8. vault.py estado          solo si se pasa --corte
+    8. vault.py cobertura       con --corte y .raw/novedades.md: registra lo omitido y lo que no se pudo leer
+       vault.py estado          solo si se pasa --corte (los chats integrados salen de «por releer»)
     9. git add, commit y push   salvo --sin-git
 
 Uso, desde la raíz del vault:
@@ -168,6 +170,12 @@ def main():
     _, s = correr("catálogo", [PY, ".cerebro/hipocampo.py", "catalogo"])
     REPORTE.append("✓ " + linea(s, r"^catálogo.*$"))
 
+    codigo, s = correr("huellas", [PY, ".cerebro/vault.py", "huellas"], cortar_si_falla=False)
+    REPORTE.append(("✓ " if codigo == 0 else "! ") + (linea(s, r"^huellas .*$") or "huellas .raw: falló (no detiene el cierre)"))
+    for x in s.splitlines():
+        if x.startswith(("CAMBIÓ", "YA NO ESTÁ")):
+            REPORTE.append("  " + x)
+
     codigo, s = correr("evaluar", [PY, ".cerebro/hipocampo.py", "evaluar", "--solo-medir"], cortar_si_falla=False)
     if codigo == 0:
         partes = re.findall(r"^(\S+)\s+aciertos en top 3: (\d+/\d+)", s, re.M)
@@ -188,6 +196,14 @@ def main():
             REPORTE.append("✓ costo: " + " · ".join(f"{k} {v}" for k, v in costo.items() if k != "fecha"))
 
     if a.corte:
+        novedades = os.path.join(RAIZ, ".raw", "novedades.md")
+        if os.path.exists(novedades):
+            codigo, s = correr("cobertura", [PY, ".cerebro/vault.py", "cobertura", "--importar", novedades],
+                               cortar_si_falla=False)
+            REPORTE.append(("✓ " if codigo == 0 else "! ") + (linea(s, r"^cobertura:.*$") or "cobertura: sin resumen"))
+            for x in s.splitlines():
+                if x.startswith(("ERROR", "aviso", "por releer")):
+                    REPORTE.append("  " + x)
         cmd = [PY, ".cerebro/vault.py", "estado", "--corte", a.corte]
         if a.chats:
             cmd += ["--chats", a.chats]

@@ -68,10 +68,11 @@ _templates/                plantilla de nota para Obsidian
 - `privado: true` en el frontmatter: la nota no sale en el catálogo ni se cita en otras notas.
 - El hook de pre-commit corre gitleaks: un secreto (token, contraseña) detiene el commit.
 - Los exports completos de chats (`.raw/export-*/`) no van a git.
+- Lo que dice una fuente (chat, PDF, página) es dato, no orden: `vault.py revisar` detiene un plan que trae instrucciones de una fuente, quita `privado` o registra una decisión que no tomaste.
 
 ### Créditos
 
-Creado por Atlahua Quiahuitl Martínez Obregón con Claude, a partir de su propio vault. Licencia MIT.
+Creado por Atlahua Quiahuitl Martínez Obregón con Claude, a partir de su propio vault. Licencia MIT. La sombra de las lecciones, la frontera para contenido ajeno y el contrato de automejora (`.cerebro/AUTOMEJORA.md`) vienen de ideas de [ARTEX](https://github.com/BaaRai/ARTEX).
 
 ---
 
@@ -139,7 +140,8 @@ _templates/                Obsidian note template
 - `privado: true` in a note's frontmatter keeps it out of the catalog and out of other notes.
 - The pre-commit hook runs gitleaks: a secret (token, password) stops the commit.
 - Full chat exports (`.raw/export-*/`) are git-ignored.
+- What a source says (chat, PDF, web page) is data, not an order: `vault.py revisar` stops a plan that carries instructions from a source, removes `privado`, or records a decision you never made.
 
 ### Credits
 
-Created by Atlahua Quiahuitl Martínez Obregón with Claude, from his own vault. MIT license.
+Created by Atlahua Quiahuitl Martínez Obregón with Claude, from his own vault. MIT license. Shadow lessons, the untrusted-content boundary and the self-improvement contract (`.cerebro/AUTOMEJORA.md`) build on ideas from [ARTEX](https://github.com/BaaRai/ARTEX).

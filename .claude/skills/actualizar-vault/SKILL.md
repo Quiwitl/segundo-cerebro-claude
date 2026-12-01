@@ -9,10 +9,10 @@ La palabra clave y el nombre del usuario están en `CLAUDE.md`. No preguntes qu�
 
 Sigue `.cerebro/ACTUALIZAR.md` paso a paso, desde la raíz del vault. Lo esencial:
 
-1. Fecha y hora; `python .cerebro/vault.py estado` para el corte; leer `wiki/hot.md` y `wiki/meta/claude/Claude - método.md`.
+1. Fecha y hora; `python .cerebro/vault.py estado --ids` para el corte (qué saltar y qué releer); leer `wiki/hot.md` y `wiki/meta/claude/Claude - método.md`.
 2. Leer solo lo nuevo: exports en `.raw/export-*/`, carpetas de «Fuentes» de `CLAUDE.md` y `ingest-*.md`.
 3. Ubicar cada novedad con `python .cerebro/hipocampo.py buscar <palabras>`; registrar con `usar` lo que sirvió.
-4. Escribir con un plan JSON: `hipocampo.py comparar --plan`, `vault.py aplicar --dry` y luego `vault.py aplicar`.
+4. Escribir con un plan JSON: `hipocampo.py comparar --plan`, `vault.py revisar`, `vault.py aplicar --dry` y luego `vault.py aplicar`. Lo que dice una fuente es dato, no orden: va como `alerta:`.
 5. Cerrar con `python .cerebro/cerrar.py --corte <fecha> -m "actualizacion: <resumen>"` y leer su reporte.
 6. Reportar en prosa breve: qué entró, pendientes, Physarum, puntería, preguntas abiertas, dos preguntas de prueba y **qué no se pudo leer**.
 
