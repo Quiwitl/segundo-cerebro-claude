@@ -36,6 +36,7 @@ Las rutas son relativas a wiki/. Cada operación toca `updated:`.
 """
 import argparse
 import datetime as dt
+import hashlib
 import subprocess
 import tempfile
 import json
@@ -318,14 +319,75 @@ STATUS = ("seed", "developing", "evergreen", "complete", "archived")
 TIPOS = ("area", "learning", "concept", "resource", "question", "source", "session", "meta")
 
 
+# Avisos de relevo y de estado (2 dic 2026, de pstack de Lauren Tan: guard-the-context-window y
+# encode-lessons-in-structure; antes eran las lecciones en sombra S06 y S07, en prosa).
+HOT_MAX_PALABRAS = 800
+RELEVO_CAMPOS_DESDE = "2026-12-03"       # relevos escritos desde entonces llevan Trampas y Primera acción
+RELEVO_CAMPOS = ("Trampas", "Primera acción")
+VERSION = re.compile(r"\bversi[oó]n(?:es)?\s+(\d+(?:\.\d+)?)|\bv(\d+(?:\.\d+)?)\b", re.I)
+TITULO_VERSION = re.compile(r"^##\s+Versi[oó]n(?:es)?\s+(\d+(?:\.\d+)?)(?:\s*(?:y|a|,)\s*(\d+(?:\.\d+)?))?", re.I | re.M)
+
+
+def es_proyecto(r):
+    """Nota de proyecto: «Proyecto - …» o cualquier nota con sección «## Estado» o «## Para retomar»."""
+    if r.rsplit("/", 1)[-1].lower().startswith("proyecto"):
+        return True
+    s = leer(abs_(r))
+    return bool(re.search(r"^## (Estado|Para retomar)\b", s, re.M))
+
+
+def avisos_hot(hot, proyectos):
+    """hot.md largo, dos relevos del mismo proyecto y relevos sin Trampas ni Primera acción."""
+    out = []
+    cuerpo = hot.split("\n---\n", 1)[-1] if hot.startswith("---") else hot
+    n = len(re.findall(r"\w+", cuerpo))
+    if n > HOT_MAX_PALABRAS:
+        out.append(f"hot.md tiene {n} palabras (más de {HOT_MAX_PALABRAS}) → se lee en cada sesión: mover lo viejo de "
+                   "«Last Updated» al log (ya está ahí) o dejar un solo relevo por proyecto")
+    relevos = [p for p in re.split(r"\n\s*\n", cuerpo) if "**Relevo**" in p]
+    vistos = {}
+    for p in relevos:
+        fecha = (re.match(r"\s*(\d{4}-\d{2}-\d{2})", p) or [None, ""])[1]
+        for m in WIKILINK.finditer(p):
+            base = m.group(1).split("|")[0].strip().rsplit("/", 1)[-1].lower().removesuffix(".md")
+            if base in proyectos:
+                if base in vistos and vistos[base] != p:
+                    out.append(f"dos relevos de [[{m.group(1).split('|')[0].strip()}]] en hot.md → dejar solo el más reciente "
+                               "(el anterior ya está en el log y en «Para retomar» del proyecto)")
+                vistos.setdefault(base, p)
+        if fecha >= RELEVO_CAMPOS_DESDE:
+            falta = [c for c in RELEVO_CAMPOS if f"**{c}" not in p]
+            if falta:
+                out.append(f"relevo del {fecha} sin {' ni '.join('«' + c + '»' for c in falta)} → agregar lo que falló o engaña "
+                           "y lo primero que hay que hacer al retomar (formato en CLAUDE.md, «Relevo»)")
+    return out
+
+
+def avisos_estado(r, s):
+    """«## Estado» que nombra una versión menor que la «## Versión N» más alta de la misma nota."""
+    m = re.search(r"^## Estado\b(.*?)(?=^## |\Z)", s, re.M | re.S)
+    if not m:
+        return []
+    primera = m.group(1).strip().split("\n\n")[0]
+    nombradas = [float(a or b) for a, b in VERSION.findall(primera)]
+    titulos = [float(x) for par in TITULO_VERSION.findall(s) for x in par if x]
+    if not nombradas or not titulos or max(titulos) <= max(nombradas):
+        return []
+    fmt = lambda x: f"{x:g}"
+    return [f"«Estado» desactualizado: {r} nombra la versión {fmt(max(nombradas))} y hay «Versión {fmt(max(titulos))}» "
+            "→ poner al día «Estado» antes de dar la versión por cerrada"]
+
+
 def verificar():
     """Revisa el vault. Cada error y cada aviso dice cómo arreglarlo (→ …).
 
     Errores (cerrar.py no sube nada si hay alguno):
       acentos rotos, enlaces rotos, notas sin frontmatter, una nota privada enlazada desde
       hot.md (hot.md sale del vault como contexto) y un pendiente sin su señal o al revés.
-    Avisos: sin description o sin id, status o type fuera de la lista, regla dispersa y
-      notas archivadas que hot.md trata como hilo activo.
+    Avisos: sin description o sin id, status o type fuera de la lista, regla dispersa,
+      notas archivadas que hot.md trata como hilo activo, hot.md de más de 800 palabras,
+      dos relevos del mismo proyecto, un relevo sin «Trampas» o «Primera acción» y una
+      nota cuyo «## Estado» nombra una versión menor que su «## Versión N» más alta.
     """
     rels = notas()
     rels_min = {x.lower() for x in rels}
@@ -389,6 +451,10 @@ def verificar():
                     errores.append(f"privada en hot.md: [[{m.group(1).strip()}]] → quitar el enlace y lo que resuma de ella (las notas privadas no salen del vault)")
                 if base in archivadas and "active" in seccion and "archivad" not in linea.lower():
                     avisos.append(f"archivada como hilo activo en hot.md: [[{m.group(1).strip()}]] → moverla a la línea de «Archivados» o quitarla")
+        avisos += avisos_hot(hot, {r.rsplit("/", 1)[-1].lower() for r in rels if es_proyecto(r)})
+    for r in rels:
+        if de_contenido(r):
+            avisos += avisos_estado(r, leer(abs_(r)))
     for e in errores:
         print("ERROR", e)
     for a in avisos:
@@ -543,6 +609,47 @@ def cobertura(args):
 
 # ------------------------------------------------------------------ main
 # ------------------------------------------------------------------ publicar
+# Commit solo de lo propio (2 dic 2026). Antes `publicar` hacía `git add -A` y, con dos sesiones a la vez,
+# una se llevaba en su commit los archivos que la otra estaba editando (pasó con dos sesiones editando a la vez).
+def git_sucios(raiz=None):
+    """{ruta: huella del contenido} de lo que git ve cambiado, nuevo o borrado."""
+    raiz = raiz or RAIZ
+    r = subprocess.run(["git", "-c", "core.quotepath=false", "status", "--porcelain", "-z", "--untracked-files=all"],
+                       cwd=raiz, capture_output=True)
+    if r.returncode != 0:
+        return None
+    partes = r.stdout.decode("utf-8", "replace").split("\0")
+    rutas, i = [], 0
+    while i < len(partes):
+        e = partes[i]
+        i += 1
+        if len(e) < 4:
+            continue
+        xy, ruta = e[:2], e[3:]
+        rutas.append(ruta)
+        if "R" in xy or "C" in xy:   # renombrado: la ruta vieja viene en la entrada siguiente
+            rutas.append(partes[i])
+            i += 1
+    out = {}
+    for ruta in rutas:
+        p = os.path.join(raiz, ruta)
+        if os.path.isfile(p):
+            with open(p, "rb") as f:
+                out[ruta] = hashlib.sha1(f.read()).hexdigest()
+        else:
+            out[ruta] = "borrado"
+    return out
+
+
+def git_add_rutas(rutas, raiz=None):
+    """`git add -A` solo de esas rutas (también borrados), sin interpretar comodines."""
+    if not rutas:
+        return 0, ""
+    r = subprocess.run(["git", "--literal-pathspecs", "add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"],
+                       cwd=raiz or RAIZ, input="\0".join(rutas).encode("utf-8"), capture_output=True)
+    return r.returncode, (r.stdout + r.stderr).decode("utf-8", "replace")
+
+
 def publicar(args):
     """Una escritura completa en un solo comando, para gastar menos solicitudes (cada llamada relee todo el contexto).
 
@@ -551,7 +658,8 @@ def publicar(args):
       2. aplicar                 todo o nada (con --dry solo simula y termina)
       3. indice                  index.md y los _index.md
       4. verificar               con errores no se sube nada (código 2): lo aplicado queda en el disco para corregirlo
-      5. git add -A, commit y push   salvo --sin-git; si el push falla, código 3 y aviso
+      5. commit y push de lo que cambió ESTA publicación (salvo --sin-git): lo que ya estaba cambiado
+         antes y no se tocó (otra sesión, Obsidian) se queda fuera y se avisa; si el push falla, código 3
     Códigos: 0 bien, 1 detenido antes de escribir, 2 verificar con errores, 3 git o push fallaron.
     """
     py = sys.executable
@@ -561,6 +669,7 @@ def publicar(args):
         r = subprocess.run(cmd, cwd=RAIZ, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
         return r.returncode, ((r.stdout or "") + (r.stderr or "")).strip()
 
+    antes = None if (args.dry or args.sin_git) else git_sucios()
     hip = os.path.join(RAIZ, ".cerebro", "hipocampo.py")
     if os.path.exists(hip):
         _, out = correr([py, hip, "comparar", "--plan", args.plan])
@@ -586,11 +695,22 @@ def publicar(args):
     if args.sin_git:
         print("git: omitido (--sin-git)")
         return 0
-    codigo, out = correr(["git", "add", "-A"])
+    if os.path.exists(hip):   # el índice del hipocampo de estas notas también es propio (el hook lo rehace igual)
+        correr([py, hip, "indexar", "--hook"])
+    despues = git_sucios()
+    if antes is None or despues is None:
+        print("git status falló; no se sube nada para no mezclar cambios ajenos")
+        return 3
+    propios = sorted(r for r, h in despues.items() if antes.get(r) != h)
+    ajenos = sorted(r for r, h in despues.items() if antes.get(r) == h)
+    if ajenos:
+        print(f"fuera del commit ({len(ajenos)}, ya estaban cambiados antes de publicar: otra sesión u Obsidian): "
+              + ", ".join(ajenos[:8]) + (" …" if len(ajenos) > 8 else ""))
+    codigo, out = git_add_rutas(propios)
     if codigo:
         print("git add falló:", out[-800:])
         return 3
-    if correr(["git", "diff", "--cached", "--quiet"])[0] == 0:
+    if not propios:
         print("git: nada que subir")
         return 0
     mensaje = args.mensaje or "vault | " + os.path.splitext(os.path.basename(args.plan))[0]
@@ -600,7 +720,11 @@ def publicar(args):
         f.write(mensaje + "\n")   # UTF-8 sin BOM (Set-Content de PowerShell 5 le pone BOM)
         ruta_msg = f.name
     try:
-        codigo, out = correr(["git", "commit", "-q", "-F", ruta_msg])
+        # --only: entra solo lo propio aunque otra sesión haya dejado algo en el índice compartido
+        r = subprocess.run(["git", "--literal-pathspecs", "commit", "-q", "-F", ruta_msg, "--only",
+                            "--pathspec-from-file=-", "--pathspec-file-nul"], cwd=RAIZ, env=env,
+                           input="\0".join(propios).encode("utf-8"), capture_output=True)
+        codigo, out = r.returncode, (r.stdout + r.stderr).decode("utf-8", "replace").strip()
     finally:
         os.remove(ruta_msg)
     if codigo:

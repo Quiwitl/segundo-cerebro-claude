@@ -63,7 +63,8 @@ Las notas de ejemplo son inventadas: bórralas cuando quieras. Luego escribe tus
 | **Recordar lo que decidiste** | «Registra que decidí usar X porque Y» | Lo anota con fecha en el Registro de decisiones y no vuelve a proponerte lo que ya descartaste |
 | **Retomar algo semanas después** | «¿En qué me quedé con X?» | Busca con el hipocampo, abre solo la nota que sirve y te dice el siguiente paso |
 | **Escribir un diario sin que se cuele en otras notas** | Ponle `privado: true` a la nota | Nunca la cita, la resume ni la saca del vault |
-| **Cambiar de chat sin perder el hilo** | Al terminar una sesión larga: «escribe el relevo» | Deja en `wiki/hot.md` qué se hizo y el siguiente paso; el chat nuevo empieza ahí |
+| **Cambiar de chat sin perder el hilo** | Al terminar una sesión larga: «escribe el relevo» | Deja en `wiki/hot.md` qué se hizo, qué falló, el comando para retomar y el siguiente paso; el chat nuevo empieza ahí |
+| **Saber si un cambio de verdad mejoró algo** | `python .cerebro/medir.py ruido --cmd "<comando>"` y luego `medir.py ab` | Mide cuánto varía el número solo y compara A contra B alternados: «mejora», «empeora» o «dentro del ruido» |
 | **Ver cómo pensabas antes** | `python .cerebro/pasado.py AAAA-MM-DD` | Arma una «cápsula» con tus chats y notas hasta esa fecha para conversar con tu yo de entonces |
 
 ### Un día normal
@@ -196,7 +197,8 @@ The notes and tools are in Spanish; Claude works fine in other languages, and yo
 | **Remember what you decided** | "Record that I decided to use X because Y" | Logs it with a date in the decision log and won't suggest what you already ruled out |
 | **Pick something up weeks later** | "Where did I leave X?" | Searches with the hippocampus, opens only the note it needs and tells you the next step |
 | **Keep a journal that never leaks into other notes** | Add `privado: true` to the note | Never quotes it, summarizes it or takes it out of the vault |
-| **Switch chats without losing the thread** | After a long session: "write the handoff" | Leaves what was done and the next step in `wiki/hot.md`; the new chat starts there |
+| **Switch chats without losing the thread** | After a long session: "write the handoff" | Leaves what was done, what went wrong, the command to resume and the next step in `wiki/hot.md`; the new chat starts there |
+| **Know whether a change really helped** | `python .cerebro/medir.py ruido --cmd "<command>"` then `medir.py ab` | Measures how much the number varies on its own and compares A and B alternately: better, worse or within the noise |
 | **See how you used to think** | `python .cerebro/pasado.py YYYY-MM-DD` | Builds a "capsule" of your chats and notes up to that date so you can talk to your past self |
 
 ### A normal day

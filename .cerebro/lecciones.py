@@ -29,6 +29,15 @@ menos 2 ayudas y más ayudas que estorbos; si no sirve, `descartar` la mueve al 
     python .cerebro/lecciones.py sombra <palabras de la tarea>
     python .cerebro/lecciones.py promover S01
     python .cerebro/lecciones.py descartar S01 --razon "no se volvió a presentar"
+    python .cerebro/lecciones.py controles [nota.md ...]  qué control impone cada corrección (y cada regla con
+                                                  `· control:` en las notas que se den) y cuántas tienen uno
+    python .cerebro/lecciones.py repetir C05      una corrección volvió a pasar: anota la fecha en `· repetida:`
+
+Control por corrección (2 dic 2026, skill `correct` de pstack, Lauren Tan): cada línea de «Correcciones
+recurrentes» dice qué la hace cumplir con `· control: <script, hook o prueba>` o `· control: ninguno`.
+Una línea ya es una clase de error (pasó dos veces); si una con `ninguno` se repite, `listar --alertas`
+pide subirla a un control que falle solo, probado contra el error real. Sirve igual para las reglas de
+cualquier proyecto: basta escribir `· control:` en sus líneas y pasar la nota a `controles`.
 
 No cambia `updated`: un contador no es una edición del contenido.
 """
@@ -50,7 +59,7 @@ ARCHIVOS = {
     "S": (METODO, SOMBRA, re.compile(r"^- ")),
 }
 MARCA = re.compile(r"\s*%%([ECS])(\d+) \+(\d+) -(\d+)%%\s*$")
-CAMPOS = re.compile(r"\s·\s(cuando|evidencia|desde):\s*")
+CAMPOS = re.compile(r"\s·\s(cuando|evidencia|desde|control|repetida):\s*")
 ACCION = re.compile(r"^-?\s*\*\*[^*]{3,}\*\*:\s*\S.{9,}")
 EVIDENCIA = re.compile(r"\d{4}-\d{2}-\d{2}|\b[0-9a-f]{7,40}\b|\[\[[^\]]+\]\]")
 MIN_AYUDAS = 2
@@ -91,6 +100,8 @@ def _rango(lineas, seccion):
             return range(0)
         inicio = cab + 1
         fin = next((i for i in range(inicio, len(lineas)) if lineas[i].startswith("## ")), len(lineas))
+    else:  # nota entera, menos su «Historial» (lo que ya no rige)
+        fin = next((i for i in range(inicio, len(lineas)) if lineas[i].strip() == "## Historial"), len(lineas))
     return range(inicio, fin)
 
 
@@ -185,6 +196,8 @@ def listar(alertas=False):
         avisos = []
         if menos > mas:
             avisos.append("estorba más de lo que ayuda: revisar en la actualización")
+        if pre == "C":
+            avisos += _avisos_control(campos(texto)[1])
         if pre == "S":
             accion, c = campos(texto)
             avisos += [f"falta {p}" for p in _problemas_admision(accion, c)]
@@ -203,6 +216,61 @@ def listar(alertas=False):
         print(f"{idx or '(sin id)'} +{mas} -{menos}  {texto.strip()[:90]}{aviso}")
     if alertas:
         print(f"Lecciones con alerta: {n}")
+
+
+def _avisos_control(c):
+    if "control" not in c:
+        return ["falta `· control:` → el script, hook o prueba que la hace cumplir, o `ninguno`"]
+    if c["control"].strip().lower().startswith("ninguno") and c.get("repetida"):
+        return [f"se repitió sin control ({c['repetida']}) → subirla a un control que falle solo "
+                "(script, hook o prueba) y probarlo contra el error real"]
+    return []
+
+
+def _lineas_con_control(rel):
+    """[(id o '', control, texto)] de las líneas «- …» de una nota que llevan `· control:`."""
+    out = []
+    for linea in _leer(rel):
+        if linea.startswith("- ") and " · control:" in linea:
+            m = MARCA.search(linea)
+            accion, c = campos(MARCA.sub("", linea))
+            out.append((f"{m.group(1)}{m.group(2)}" if m else "", c.get("control", "").strip(), accion))
+    return out
+
+
+def controles(notas=()):
+    filas = []
+    for pre, rel, i, idx, mas, menos, texto in _items():
+        if pre == "C":
+            accion, c = campos(texto)
+            filas.append((idx or "", c.get("control", "(falta)").strip(), accion))
+    for rel in notas:
+        rel = os.path.relpath(os.path.abspath(rel), RAIZ) if os.path.isabs(rel) else rel
+        filas += _lineas_con_control(rel)
+    con = [f for f in filas if f[1] and f[1] != "(falta)" and not f[1].lower().startswith("ninguno")]
+    for idx, control, accion in filas:
+        titulo = re.search(r"\*\*([^*]+)\*\*", accion)
+        print(f"{idx or '·':4} {control[:28]:28} {(titulo.group(1) if titulo else accion.lstrip('- '))[:70]}")
+    print(f"Con control: {len(con)} de {len(filas)}")
+
+
+def repetir(ident):
+    ident = ident.upper()
+    for pre, rel, i, idx, mas, menos, texto in _items():
+        if idx == ident:
+            hoy = dt.date.today().isoformat()
+            accion, c = campos(texto)
+            fechas = [x.strip() for x in c.get("repetida", "").split(",") if x.strip()] + [hoy]
+            c["repetida"] = ", ".join(dict.fromkeys(fechas))
+            orden = [k for k in ("cuando", "evidencia", "desde", "control", "repetida") if k in c]
+            nuevo = accion.rstrip() + "".join(f" · {k}: {c[k]}" for k in orden)
+            ls = _leer(rel)
+            ls[i] = f"{nuevo} %%{ident} +{mas} -{menos}%%"
+            _escribir(rel, ls)
+            aviso = _avisos_control(c) if pre == "C" else []
+            print(f"{ident} repetida: {c['repetida']}" + (f"\n  ← {aviso[0]}" if aviso else ""))
+            return
+    sys.exit(f"No encontré {ident}. Corre `lecciones.py listar`.")
 
 
 def _asegurar_sombra(ls):
@@ -341,6 +409,8 @@ def main():
     s = sub.add_parser("sombra"); s.add_argument("palabras", nargs="+")
     pr = sub.add_parser("promover"); pr.add_argument("id")
     d = sub.add_parser("descartar"); d.add_argument("id"); d.add_argument("--razon", default="")
+    co = sub.add_parser("controles"); co.add_argument("notas", nargs="*")
+    r = sub.add_parser("repetir"); r.add_argument("id")
     a = ap.parse_args()
     if a.cmd == "numerar":
         numerar()
@@ -354,6 +424,10 @@ def main():
         sombra(" ".join(a.palabras))
     elif a.cmd == "promover":
         promover(a.id)
+    elif a.cmd == "controles":
+        controles(a.notas)
+    elif a.cmd == "repetir":
+        repetir(a.id)
     else:
         descartar(a.id, a.razon)
 

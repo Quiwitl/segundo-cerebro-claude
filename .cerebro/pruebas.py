@@ -108,6 +108,77 @@ def t_verificar_reglas(tmp):
     assert " 0 errores" in cli(tmp, ".cerebro/vault.py", "verificar", ok=False)
 
 
+@prueba("verificar: hot.md largo, dos relevos del mismo proyecto, relevo sin Trampas y «Estado» viejo dan aviso")
+def t_relevo_estado(tmp):
+    hot = os.path.join(tmp, "wiki", "hot.md")
+    original = leer(hot)
+    plan(tmp, [dict(NOTA, ruta="areas/Proyecto - Zz quimera", meta={"description": "Proyecto de prueba de quimeras"},
+                    cuerpo="# Proyecto - Zz quimera\n\n## Estado (2 dic 2026, versión 3)\n\nVa bien.\n\n"
+                           "## Versión 4 (2 dic 2026)\n\nAlgo.\n\n## Versión 3 (1 dic 2026)\n\nOtra cosa.\n")])
+    out = cli(tmp, ".cerebro/vault.py", "verificar", ok=False)
+    assert "«Estado» desactualizado: areas/Proyecto - Zz quimera nombra la versión 3 y hay «Versión 4»" in out, out[-500:]
+    relevo = ("2026-12-09 **Relevo** · **Objetivo:** quimeras. · **Hecho:** algo → [[Proyecto - Zz quimera]]. "
+              "· **Siguiente paso:** otra cosa.\n\n")
+    escribir(hot, original.replace("## Last Updated\n\n", "## Last Updated\n\n" + relevo + relevo.replace("2026-12-09", "2026-12-08"), 1))
+    out = cli(tmp, ".cerebro/vault.py", "verificar", ok=False)
+    assert "dos relevos de [[Proyecto - Zz quimera]]" in out, out[-500:]
+    assert "relevo del 2026-12-09 sin «Trampas» ni «Primera acción»" in out, out[-500:]
+    completo = relevo.replace("· **Siguiente paso:**", "· **Trampas:** ninguna. · **Primera acción:** abrir. · **Siguiente paso:**")
+    escribir(hot, original.replace("## Last Updated\n\n", "## Last Updated\n\n" + completo + ("palabra " * 900) + "\n\n", 1))
+    out = cli(tmp, ".cerebro/vault.py", "verificar", ok=False)
+    assert "dos relevos" not in out and "sin «Trampas»" not in out, out[-500:]
+    assert re.search(r"hot\.md tiene \d+ palabras \(más de 800\)", out), out[-500:]
+    escribir(hot, original)
+    os.remove(os.path.join(tmp, "wiki", "areas", "Proyecto - Zz quimera.md"))
+    assert "Zz quimera" not in cli(tmp, ".cerebro/vault.py", "verificar", ok=False)
+
+
+@prueba("medir.py: ruido, A contra B alternados con veredicto contra el ruido y registro de intentos")
+def t_medir(tmp):
+    M = ".cerebro/medir.py"
+    py = f'"{sys.executable}"'
+    fija = f"{py} -c \"print('cuadros lentos: 7')\""
+    out = cli(tmp, M, "ruido", "--cmd", fija, "--patron", r"lentos: (\d+)", "-n", "3")
+    assert "mediana 7" in out and "ruido 0" in out, out
+    # A alterna 10 y 14 (ruido 4); B da 12: la diferencia de medianas (2) no supera el ruido
+    cont = os.path.join(tmp, "cont.txt")
+    alterna = (f"{py} -c \"import os;p=r'{cont}';n=int(open(p).read()) if os.path.exists(p) else 0;"
+               f"open(p,'w').write(str(n+1));print('ms', 10 if n%2==0 else 14)\"")
+    doce = f"{py} -c \"print('ms 12')\""
+    out = cli(tmp, M, "ab", "--a", alterna, "--b", doce, "--patron", r"ms (\d+)", "-n", "3")
+    assert "dentro del ruido" in out and "no es un pase" in out, out
+    reg = os.path.join(tmp, "proyectos", "zz", "intentos.tsv")
+    out = cli(tmp, M, "ab", "--a", fija, "--b", f"{py} -c \"print('cuadros lentos: 3')\"", "--patron", r"lentos: (\d+)",
+              "-n", "3", "--registro", reg, "--hipotesis", "menos trabajo por cuadro", "--cambio", "quitar la sombra")
+    assert "→ mejora" in out and "anotado" in out, out
+    cli(tmp, M, "anotar", reg, "--hipotesis", "otra", "--cambio", "revertir", "--antes", "3", "--despues", "5",
+        "--veredicto", "revertido")
+    filas = leer(reg).strip().split("\n")
+    assert filas[0].startswith("fecha\thipotesis") and len(filas) == 3 and "\tmejora\t" in filas[1], filas
+    assert "2 intentos · 1 se quedaron" in cli(tmp, M, "ver", reg)
+    assert "al menos 3" in cli(tmp, M, "ruido", "--cmd", fija, "-n", "2", ok=False)
+
+
+@prueba("mapa.py: avisa selectores y rutas del mapa que ya no existen; omite plantillas, lo generado y lo viejo")
+def t_mapa(tmp):
+    d = os.path.join(tmp, "proyectos", "zz")
+    escribir(os.path.join(d, "src", "app.js"), "document.getElementById('hola'); el.classList.add('tarjeta');\n")
+    escribir(os.path.join(d, "tests", "funciones.py"), "# prueba\n")
+    mapa = os.path.join(d, "MAPA.md")
+    base = ("| Parte | Elementos | Prueba |\n|---|---|---|\n| Saludo | `#hola`, `.tarjeta` | `funciones.py` |\n"
+            "| Detalle | `#c<k>` abre la combinación | `dist/preview.html` |\n"
+            "- Las direcciones de versiones anteriores (`#vestir`) llevan al inicio.\n")
+    escribir(mapa, base)
+    out = cli(tmp, ".cerebro/mapa.py", mapa, os.path.join(d, "src"))
+    assert "mapa al día" in out and "2 selectores" in out, out
+    escribir(mapa, base + "| Nuevo | `#borrado`, `[data-zz]` | `tests/nada.py` |\n")
+    out = cli(tmp, ".cerebro/mapa.py", mapa, os.path.join(d, "src"), ok=False)
+    assert "falta selector #borrado" in out and "falta selector [data-zz]" in out and "falta ruta tests/nada.py" in out, out
+    assert "#vestir" not in out and "dist/preview.html" not in out, out
+    out = cli(tmp, ".cerebro/mapa.py", mapa, os.path.join(d, "src"), "--ignorar", "#borrado,[data-zz],tests/nada.py")
+    assert "mapa al día" in out, out
+
+
 @prueba("aplicar --dry no escribe nada")
 def t_dry(tmp):
     plan(tmp, [NOTA], "--dry")
@@ -328,6 +399,34 @@ def t_lecciones(tmp):
     assert m.count("%%E") >= 5 and f"%%E01 +{mas + 1} -{menos}%%" in m, m[:800]
 
 
+@prueba("controles: cada corrección dice qué la impone; una repetida sin control da alerta; sirve para cualquier nota")
+def t_controles(tmp):
+    L = ".cerebro/lecciones.py"
+    antes = re.search(r"Con control: (\d+) de (\d+)", cli(tmp, L, "controles"))
+    con, total = int(antes.group(1)), int(antes.group(2))
+    nota = os.path.join(tmp, "wiki", "meta", "claude", "lecciones", "Correcciones recurrentes.md")
+    original = leer(nota)
+    cuerpo, hist = (original.split("\n## Historial", 1) + [""])[:2]
+    escribir(nota, cuerpo.rstrip("\n") + "\n- **Zz quimera sin control**: no inventar quimeras.\n"
+             + "\n## Historial" + (hist or "\n") + "\n- Zz línea vieja sin control.\n")
+    cli(tmp, L, "numerar")
+    al = cli(tmp, L, "listar", "--alertas")
+    assert "Zz quimera" in al and "falta `· control:`" in al and "Zz línea vieja" not in al, al[-600:]
+    ident = re.search(r"(C\d+) \+0 -0  - \*\*Zz quimera", cli(tmp, L, "listar")).group(1)
+    s = leer(nota).replace("no inventar quimeras.", "no inventar quimeras. · control: ninguno")
+    escribir(nota, s)
+    assert f"Con control: {con} de {total + 1}" in cli(tmp, L, "controles")
+    assert "se repitió sin control" in cli(tmp, L, "repetir", ident)
+    assert "se repitió sin control" in cli(tmp, L, "listar", "--alertas")
+    escribir(nota, leer(nota).replace("quimeras. · control: ninguno", "quimeras. · control: pruebas.py"))
+    assert f"Con control: {con + 1} de {total + 1}" in cli(tmp, L, "controles")
+    proyecto = os.path.join(tmp, "proyectos", "zz", "REGLAS.md")
+    escribir(proyecto, "# Reglas\n\n- **Zz una**: algo. · control: tests/zz.py\n- **Zz dos**: otra. · control: ninguno\n- sin campo\n")
+    out = cli(tmp, L, "controles", "proyectos/zz/REGLAS.md")
+    assert f"Con control: {con + 2} de {total + 3}" in out and "tests/zz.py" in out, out[-400:]
+    escribir(nota, original)
+
+
 @prueba("lecciones en sombra: admisión con acción, señal y evidencia; sombra anota; promover exige ayudas")
 def t_sombra(tmp):
     L = ".cerebro/lecciones.py"
@@ -485,13 +584,56 @@ def t_publicar(tmp):
     assert not os.path.exists(os.path.join(tmp, "wiki", "concepts", "Zz publicada copia.md")), "escribió el duplicado"
 
 
+@prueba("publicar y cerrar: el commit lleva solo lo propio, nunca lo que otra sesión dejó cambiado o en stage")
+def t_commit_propio(tmp):
+    def git(*a, ok=True):
+        r = subprocess.run(["git", "-c", "core.quotepath=false", *a], cwd=tmp, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace")
+        if ok and r.returncode:
+            raise AssertionError(f"git {' '.join(a)}: {r.stdout}{r.stderr}")
+        return r.stdout
+    remoto = tempfile.mkdtemp(prefix="vault-remoto-")
+    try:
+        subprocess.run(["git", "init", "-q", "--bare", remoto], check=True)
+        git("init", "-q"); git("config", "user.name", "Prueba"); git("config", "user.email", "prueba@ejemplo.invalid")
+        git("config", "core.hooksPath", ".cerebro/hooks"); git("config", "commit.gpgsign", "false")
+        git("add", "-A"); git("commit", "-q", "-m", "base", "--no-verify")
+        git("remote", "add", "origin", remoto); git("push", "-q", "-u", "origin", "HEAD")
+        # lo de otra sesión: un archivo nuevo de código, una nota editada y algo ya en stage
+        escribir(os.path.join(tmp, "proyectos", "zz", "ajeno.js"), "const otra = 1\n")
+        overview = os.path.join(tmp, "wiki", "overview.md")
+        escribir(overview, leer(overview) + "\nLínea de otra sesión.\n")
+        escribir(os.path.join(tmp, "proyectos", "zz", "en-stage.js"), "const stage = 2\n")
+        git("add", "proyectos/zz/en-stage.js")
+        p = os.path.join(tmp, "plan-propio.json")
+        escribir(p, json.dumps([dict(NOTA, ruta="concepts/Zz propia", meta={"description": "Nota propia sobre mantícoras de cobre"})],
+                               ensure_ascii=False))
+        out = cli(tmp, ".cerebro/vault.py", "publicar", p, "-m", "prueba propia")
+        assert "subido:" in out and "fuera del commit" in out and "proyectos/zz/ajeno.js" in out, out[-600:]
+        hecho = git("show", "--name-only", "--format=", "HEAD").split("\n")
+        assert "wiki/concepts/Zz propia.md" in hecho and "wiki/index.md" in hecho, hecho
+        assert not any(x in hecho for x in ("proyectos/zz/ajeno.js", "proyectos/zz/en-stage.js", "wiki/overview.md")), hecho
+        estado = git("status", "--porcelain")
+        assert "proyectos/zz/en-stage.js" in estado and "wiki/overview.md" in estado and "proyectos/zz/ajeno.js" in estado, estado
+        assert "ahead" not in git("status", "-sb").split("\n")[0], "el push no subió el commit"
+        # cerrar.py deja fuera el código y los proyectos; las notas sí entran
+        r = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, '.cerebro'); import cerrar; "
+                            "print([cerrar.es_codigo_ajeno(x) for x in ('proyectos/zz/a.js', '.cerebro/vault.py', "
+                            "'.cerebro/mods/x/hooks/r.ts', 'wiki/hot.md', '.cerebro/hipocampo.json', '.raw/plan.json')])"],
+                           cwd=tmp, capture_output=True, text=True)
+        assert r.stdout.strip() == "[True, True, True, False, False, False]", r.stdout + r.stderr
+    finally:
+        shutil.rmtree(os.path.join(tmp, ".git"), ignore_errors=True)
+        shutil.rmtree(remoto, ignore_errors=True)
+
+
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     tmp = preparar()
     try:
-        for t in (t_verificar, t_verificar_reglas, t_dry, t_todo_o_nada, t_nueva, t_buscar, t_renombrar, t_borrar, t_duplicado,
-                  t_viejo, t_aprende, t_comparar, t_catalogo, t_hook, t_hot, t_solo_medir, t_pendiente, t_lecciones, t_sombra, t_revisar, t_frontera, t_cobertura, t_huellas, t_publicar, t_negativas, t_red):
+        for t in (t_verificar, t_verificar_reglas, t_relevo_estado, t_medir, t_mapa, t_dry, t_todo_o_nada, t_nueva, t_buscar, t_renombrar, t_borrar, t_duplicado,
+                  t_viejo, t_aprende, t_comparar, t_catalogo, t_hook, t_hot, t_solo_medir, t_pendiente, t_lecciones, t_sombra, t_controles, t_revisar, t_frontera, t_cobertura, t_huellas, t_publicar, t_commit_propio, t_negativas, t_red):
             t(tmp)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

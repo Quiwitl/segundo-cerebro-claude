@@ -37,6 +37,14 @@ import sys
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RAIZ = os.path.dirname(AQUI)
 PY = sys.executable
+sys.path.insert(0, AQUI)
+import vault  # noqa: E402  (git_sucios y git_add_rutas)
+
+CODIGO_AJENO = re.compile(r"^(proyectos/|\.cerebro/mods/|\.cerebro/[^/]+\.py$|\.cerebro/experimentos/.+\.py$)")
+
+
+def es_codigo_ajeno(ruta):
+    return bool(CODIGO_AJENO.match(ruta.replace("\\", "/")))
 REPORTE = []
 
 
@@ -216,8 +224,22 @@ def main():
         REPORTE.append("· git: omitido (--sin-git)")
     else:
         mensaje = a.mensaje or f"actualizacion: cierre {dt.datetime.now().strftime('%Y-%m-%d %H:%M')}"
-        correr("git add", ["git", "add", "-A"])
-        codigo, s = correr("git commit", ["git", "commit", "-q", "-m", mensaje], cortar_si_falla=False)
+        # La actualización no edita código: lo de proyectos/ y el código de .cerebro es de otra sesión y no entra
+        # (antes era `git add -A` y se llevaba lo que otra sesión estaba editando).
+        sucios = vault.git_sucios(RAIZ) or {}
+        propios = sorted(r for r in sucios if not es_codigo_ajeno(r))
+        fuera = sorted(r for r in sucios if es_codigo_ajeno(r))
+        if fuera:
+            REPORTE.append(f"· fuera del commit ({len(fuera)}, código o proyectos de otra sesión): "
+                           + ", ".join(fuera[:6]) + (" …" if len(fuera) > 6 else ""))
+        vault.git_add_rutas(propios, RAIZ)
+        if propios:
+            r = subprocess.run(["git", "--literal-pathspecs", "commit", "-q", "-m", mensaje, "--only",
+                                "--pathspec-from-file=-", "--pathspec-file-nul"], cwd=RAIZ,
+                               input="\0".join(propios).encode("utf-8"), capture_output=True)
+            codigo, s = r.returncode, (r.stdout + r.stderr).decode("utf-8", "replace")
+        else:
+            codigo, s = 1, "nothing to commit"
         if codigo != 0 and "nothing to commit" not in s and "nada para hacer commit" not in s:
             print("\n".join(REPORTE))
             print("✗ git commit falló:\n" + s.strip()[-1500:])

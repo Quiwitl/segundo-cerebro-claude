@@ -13,7 +13,7 @@ Segundo cerebro en Obsidian que Claude mantiene con {{NOMBRE}}. Las notas son de
 - `wiki/index.md` (catálogo), `wiki/log.md` (operaciones, la más reciente arriba, nunca se editan entradas pasadas), `wiki/hot.md` (contexto reciente, unas 500 palabras, se lee al empezar), `wiki/overview.md`.
 - Cada carpeta de `wiki/` tiene un `_index.md`; los genera `vault.py indice` (no editarlos a mano).
 - `wiki/hipocampo/` — un mapa por región, generado por `hipocampo.py`. No son notas: no se editan.
-- `.cerebro/` — herramientas del vault (detalle en `.cerebro/LEEME.md`): `vault.py` (escribir en lote, índices, verificar, registro de actualizaciones), `hipocampo.py` (buscar gastando poco), `ruta.py`, `conectoma.py`, `physarum.py`, `lecciones.py`, `cerrar.py` (cierre de la actualización), `pruebas.py` (correr antes de cambiar cualquier herramienta) y `pasado.py`. **Nunca se editan a mano**: `hipocampo.json`, `uso.jsonl` (solo con `hipocampo.py usar`), `wiki/hipocampo/`.
+- `.cerebro/` — herramientas del vault (detalle en `.cerebro/LEEME.md`): `vault.py` (escribir en lote, índices, verificar, registro de actualizaciones), `hipocampo.py` (buscar gastando poco), `ruta.py`, `conectoma.py`, `physarum.py`, `lecciones.py`, `cerrar.py` (cierre de la actualización), `pruebas.py` (correr antes de cambiar cualquier herramienta), `medir.py` (medir un cambio contra el ruido, en cualquier proyecto), `mapa.py` (que el `MAPA.md` de un proyecto siga al día) y `pasado.py`. **Nunca se editan a mano**: `hipocampo.json`, `uso.jsonl` (solo con `hipocampo.py usar`), `wiki/hipocampo/`.
 
 ## Fuentes
 
@@ -44,13 +44,13 @@ Lo que lee la actualización, además de `.raw/`:
 
 Lo que más gasta es releer el contexto en cada solicitud (en una sesión medida de 216 solicitudes fue el 61 %). Recortar este archivo casi no cambia nada; lo que sí:
 - **Una sesión por objetivo.** Al cambiar de objetivo, o pasadas unas 80 solicitudes, Claude escribe el relevo y sugiere abrir un chat nuevo.
-- **Relevo**: una entrada al inicio de «Last Updated» en `wiki/hot.md` con **Objetivo · Hecho** (cifras y enlaces) **· Siguiente paso** (uno, concreto) **· Pendiente de {{NOMBRE}} · Archivos** (rutas); si es de un proyecto, también en su «Para retomar». El chat nuevo arranca con `hot.md` y esa nota, sin reconstruir el chat viejo.
+- **Relevo**: una entrada al inicio de «Last Updated» en `wiki/hot.md` con **Objetivo · Hecho** (cifras y enlaces; lo no comprobado dice «sin verificar») **· Trampas** (lo que falló o engaña; «ninguna» si no hubo) **· Primera acción** (el comando o archivo con que se retoma) **· Siguiente paso** (uno, concreto) **· Pendiente de {{NOMBRE}} · Archivos** (rutas). Si es de un proyecto, también va en su «Para retomar» y reemplaza al relevo anterior del mismo proyecto. El chat nuevo arranca con `hot.md` y esa nota, sin reconstruir el chat viejo. `vault.py verificar` avisa si falta un campo, si hay dos relevos del mismo proyecto o si `hot.md` pasa de 800 palabras.
 - **Poda de `hot.md`**: un hilo sin pendiente se va a su nota y en `hot.md` queda, a lo más, una línea con el enlace. `cerrar.py` solo rota «Last Updated».
 - **Menos llamadas**: varios pasos en un solo comando o script (`vault.py publicar`, `cerrar.py`), consultas en paralelo y esperas que ya revisen el resultado.
 
 ## Respaldo (obligatorio)
 
-El vault es un repo git. Para que esté respaldado necesita un remoto **privado** (nunca público: es tu información). Al terminar cualquier escritura de Claude: `python .cerebro/vault.py publicar` (o `cerrar.py` en una actualización); los dos hacen commit y push y avisan si el push falló. Si no hay remoto, decirlo: un vault sin push no está respaldado.
+El vault es un repo git. Para que esté respaldado necesita un remoto **privado** (nunca público: es tu información). Al terminar cualquier escritura de Claude: `python .cerebro/vault.py publicar` (o `cerrar.py` en una actualización); los dos hacen commit y push y avisan si el push falló. Nunca `git add -A` a mano: otra sesión puede estar editando a la vez, y `publicar` y `cerrar.py` ya hacen commit solo de lo suyo. Si no hay remoto, decirlo: un vault sin push no está respaldado.
 
 ## Clave «{{CLAVE}}» (actualización completa)
 
